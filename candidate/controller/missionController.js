@@ -50,7 +50,7 @@ export async function runMission(tools, context = {}) {
     return true;
   }
 
-  async function moveLinear(toPos, yaw, margins, speed = 0.4) {
+  async function moveLinear(toPos, yaw, margins, speed = 0.9) {
     const st = await getState();
     const fromPos = st.endEffectorPose.position;
     for (const m of margins) {
@@ -135,7 +135,7 @@ export async function runMission(tools, context = {}) {
       const path = await planPath(joints, pos, yaw, m);
       if (path) {
         for (const j of path) {
-          const r = await tools.moveJoints(j, { speedScale: 0.7 });
+          const r = await tools.moveJoints(j, { speedScale: 0.9 });
           if (!r.ok) return false;
         }
         return true;
@@ -202,7 +202,7 @@ export async function runMission(tools, context = {}) {
 
     let down = false;
     for (const lift of [0.004, 0.012, 0.02]) {
-      if (await moveLinear([target[0], target[1], target[2] + lift], yaw, [0.01, 0.004, 0], 0.3)) {
+      if (await moveLinear([target[0], target[1], target[2] + lift], yaw, [0.01, 0.004, 0], 0.9)) {
         down = true;
         break;
       }

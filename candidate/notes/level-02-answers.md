@@ -1,0 +1,13 @@
+# Level 2 Answers
+
+## 1. Black Box Design
+I used `handover.json` as the source of truth, with a small Node script (`store.js`) and a short `handover.md`. The JSON separates verified facts, outdated/false claims, unverified items, workcell changes, important files, next actions and the answered REC-07 questions, and every entry carries citations to shift records or source files. The script reads it from disk, so it survives restarts: I added a note in one process and read it back in another. `handover.md` is a one-page summary that can be pasted straight into a new chat.
+
+## 2. Contradictions Caught
+First, REC-02 and Shift Beta claimed the maximum speedScale is 0.80. `packages/robot-model/index.js` sets `maxSpeedScale: 1.0`, REC-02's own error message says the range is [0.05, 1], and our controller runs at 0.9 with zero violations. Second, Shift Beta blamed IK for the failed grasp and proposed rewriting `packages/kinematics`. REC-06 shows a 9.4 mm grasp error against the 32 mm `graspRadiusXY`, and the error code was `GRIPPER_SLIP_FAULT`, and I saw the same fault at seq 4 in our own soak test log. I also checked the REC-03 default-seed claim against the tools code, which defaults to the current joints, not home joints.
+
+## 3. Optimization Hypothesis & Result
+The bottleneck was conservative speed: vertical moves ran at speedScale 0.3-0.4 and route moves at 0.7, against a limit of 1.0, while fixed overhead (0.15 s per command plus 0.35 s per gripper action) was only about 1.9 s of an 8.4 s baseline run. I raised the vertical moves and route moves to 0.9. Average simTime across 6 scenarios fell from 11.43 s to 8.00 s (about 30%): baseline 8.41 to 5.34 s, soak_test_fault 14.01 to 9.61 s. Joint movement, path length and command count were unchanged, and collisions stayed at 0.
+
+## 4. Trade-Offs & Continuity
+Collision checking is geometric and independent of speed, and I did not change any clearance margins, so the trade-off is mechanical: faster motion means more wear and less stopping margin on real hardware. I stopped at 0.9 instead of 1.0 to keep headroom. I tested continuity by pasting only `handover.md` into a new chat with no other context. It correctly stated the speedScale limit (1.0, not 0.80), diagnosed the Station A failure as a hardware GRIPPER_SLIP_FAULT (9.4 mm error against the 32 mm envelope) rather than an IK problem, and listed the right next steps and the two remaining unverified items. Its one mistake was telling the next engineer to run the Level 2 validation, which was already done, because my "next engineer" line was stale. I fixed that line in handover.md and the notes in handover.json.
