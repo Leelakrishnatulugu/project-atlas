@@ -46,8 +46,9 @@ class SegmenterTracker:
         if roi.size == 0:
             return False
         m = cv2.inRange(roi, (0, 40, 40), (180, 255, 255))  # ignore grey/dark pixels
-        if cv2.countNonZero(m) < 20:
-            m = None
+        colored = cv2.countNonZero(m)
+        if colored < 20 or colored < 0.15 * roi.shape[0] * roi.shape[1]:
+            return False  # box holds no distinctly coloured object: reject it
         hist = cv2.calcHist([roi], [0, 1], m, [30, 32], [0, 180, 0, 256])
         cv2.normalize(hist, hist, 0, 255, cv2.NORM_MINMAX)
         self.hist = hist
