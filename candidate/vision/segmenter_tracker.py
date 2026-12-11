@@ -115,8 +115,21 @@ class SegmenterTracker:
         window = self._search_window(hsv.shape)
         raw = self._candidate_mask(hsv, window)
         mask = clean_mask(raw)
+        if self.status == TRACKING and self.last_centroid is not None:
+            n, labels, stats, cents = cv2.connectedComponentsWithStats(
+                (raw > 0).astype(np.uint8), connectivity=8)
+            best, best_d = None, 1e9
+            for k in range(1, n):
+                if stats[k, cv2.CC_STAT_AREA] < self.min_area_px:
+                    continue
+                d = math.dist(cents[k], self.last_centroid)
+                if d < best_d:
+                    best, best_d = k, d
+            if best is not None:
+                mask = clean_mask((labels == best).astype(np.uint8) * 255)
         geo = mask_geometry(mask)
-
+        if self.status != TRACKING:
+            self.last_area = None
         good = geo["area_px"] >= self.min_area_px
         if good and self.last_area:
             ratio = geo["area_px"] / float(self.last_area)
