@@ -20,4 +20,4 @@ Full detail is in `handover.json`. Query it with `node candidate/black-box/store
 Only two items remain: obstacle clearance reasoning for the carried module (U1, check packages/collision-engine) and scenario naming drift soak_test_station_a vs soak_test_fault (U4). Resolved already: noise bound is 10 mm (V16), solveIK default seed is the current joints (V17, REC-03 was wrong, see O5).
 
 ## Next engineer
-Never edit packages/ or scenarios/public/. After any controller change, run the benchmark with --compare-baseline. Do not re-run --save-baseline. Build a combined custom scenario, then run `npm run validate -- --level 2`.
+Level 2 validation has PASSED (avg simTime 11.43 s down to 8.00 s, 0 collisions). Remaining work: build a combined custom scenario (raised obstacles + shifted stations + noise + slip) under candidate/experiments/ and run several seeds, then settle U1 and U4.

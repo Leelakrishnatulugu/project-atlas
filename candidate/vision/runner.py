@@ -115,6 +115,8 @@ def frame_source(args):
         cap.release()
     elif os.path.isdir(args.live):
         files = sorted(glob.glob(os.path.join(args.live, "*.[jp][pn]g")))
+        if not files:
+            raise SystemExit(f"No .png/.jpg frames found in {args.live}")
         for i, p in enumerate(files):
             yield cv2.imread(p), i * 1000.0 / 30.0
     else:
