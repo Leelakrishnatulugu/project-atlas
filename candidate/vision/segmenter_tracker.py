@@ -19,6 +19,8 @@ class SegmenterTracker:
         self.miss_to_lost = miss_to_lost
         self.search_margin = search_margin      # search window = bbox * this factor
         self.hist = None
+        self.mode = "color"      # "color" (hue/sat histogram) or "grey" (brightness histogram)
+        self.grey_hist = None
         self.status = LOST
         self.misses = 0
         self.last_centroid = None
@@ -38,20 +40,37 @@ class SegmenterTracker:
         return self.hist is not None
 
     def init(self, frame, bbox):
-        """Build the color model from a rough [x, y, w, h] box (full-frame pixels)."""
+        """Build the model from a rough [x, y, w, h] box (full-frame pixels)."""
         hsv, s = self._prep(frame)
         x, y, w, h = [int(v * s) for v in bbox]
         x, y = max(x, 0), max(y, 0)
         roi = hsv[y:y + max(h, 1), x:x + max(w, 1)]
         if roi.size == 0:
             return False
-        m = cv2.inRange(roi, (0, 40, 40), (180, 255, 255))  # ignore grey/dark pixels
+        m = cv2.inRange(roi, (0, 40, 40), (180, 255, 255))
         colored = cv2.countNonZero(m)
-        if colored < 20 or colored < 0.15 * roi.shape[0] * roi.shape[1]:
-            return False  # box holds no distinctly coloured object: reject it
-        hist = cv2.calcHist([roi], [0, 1], m, [30, 32], [0, 180, 0, 256])
-        cv2.normalize(hist, hist, 0, 255, cv2.NORM_MINMAX)
-        self.hist = hist
+        if colored >= max(20, 0.15 * roi.shape[0] * roi.shape[1]):
+            hist = cv2.calcHist([roi], [0, 1], m, [30, 32], [0, 180, 0, 256])
+            cv2.normalize(hist, hist, 0, 255, cv2.NORM_MINMAX)
+            self.hist, self.mode = hist, "color"
+        else:
+            # low-saturation object: model brightness, but only if it differs from the ring around the box
+            H_, W_ = hsv.shape[:2]
+            pad = max(int(0.5 * max(w, h)), 10)
+            x0, y0 = max(x - pad, 0), max(y - pad, 0)
+            x1, y1 = min(x + w + pad, W_), min(y + h + pad, H_)
+            outer = hsv[y0:y1, x0:x1, 2].astype(np.float32)
+            ring = np.ones(outer.shape, bool)
+            ring[y - y0:y - y0 + roi.shape[0], x - x0:x - x0 + roi.shape[1]] = False
+            if ring.sum() < 50:
+                return False
+            inner_v = float(np.median(roi[:, :, 2]))
+            ring_v = float(np.median(outer[ring]))
+            if abs(inner_v - ring_v) < 25:
+                return False  # box looks like background, not an object
+            hist = cv2.calcHist([roi], [2], None, [32], [0, 256])
+            cv2.normalize(hist, hist, 0, 255, cv2.NORM_MINMAX)
+            self.hist, self.mode = hist, "grey"
         self.status = TRACKING
         self.misses = 0
         self.last_bbox = [x, y, w, h]
@@ -61,7 +80,10 @@ class SegmenterTracker:
 
     # ---------- per frame ----------
     def _candidate_mask(self, hsv, window):
-        back = cv2.calcBackProject([hsv], [0, 1], self.hist, [0, 180, 0, 256], 1)
+        if self.mode == "grey":
+            back = cv2.calcBackProject([hsv], [2], self.hist, [0, 256], 1)
+        else:
+            back = cv2.calcBackProject([hsv], [0, 1], self.hist, [0, 180, 0, 256], 1)
         back = cv2.GaussianBlur(back, (5, 5), 0)
         _, mask = cv2.threshold(back, 60, 255, cv2.THRESH_BINARY)
         if window is not None:
@@ -96,6 +118,10 @@ class SegmenterTracker:
         geo = mask_geometry(mask)
 
         good = geo["area_px"] >= self.min_area_px
+        if good and self.last_area:
+            ratio = geo["area_px"] / float(self.last_area)
+            if ratio < 0.4 or ratio > 2.5:
+                good = False  # size changed implausibly: probably background leakage
         if good and self.last_centroid is not None and self.status == TRACKING:
             diag = math.hypot(*mask.shape[::-1])
             jump = math.dist(geo["centroid_px"], self.last_centroid)

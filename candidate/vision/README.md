@@ -59,6 +59,6 @@ python candidate/vision/verify.py            # geometry test + FPS benchmark + L
 
 ## Known limitations
 
-- Tracking is colour-based. Grey, white, black or silver objects are currently rejected
-  at initialisation, and a second object of the same colour can pull the mask away.
-- The live API path has not been tested against a real endpoint. Only the OpenAI-compatible format is supported.
+- Tracking is colour-based. Low-colour objects (grey, white, silver) use a brightness model and
+  are only accepted when their box differs clearly in brightness from the surrounding background.
+  A second object of the same colour or brightness can pull the mask away.
