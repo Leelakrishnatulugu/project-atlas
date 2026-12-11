@@ -1,0 +1,13 @@
+# Level 1 Answers
+
+1. **Language & Routing Approach**
+I used JavaScript (js-module mode). The controller reads the object, destination, and obstacles from `scanEnvironment()` at run time, with no hardcoded coordinates. For routing, it builds a grid of candidate gripper poses at several heights, solves IK for each, and keeps only the collision-free ones. It then runs an A* search over those poses, testing every connecting segment with `checkCollision`. Because the planner tests the real collision geometry instead of assuming obstacle shapes, it finds a route over or around the barrier, the tall pillar, and the inner rack on its own.
+
+2. **Physical Limits & Swept Collisions**
+The swept collision check mattered most, because it covers every arm link, the gripper, and the carried box along the whole move. Checking only the start and end poses would miss a link or the box clipping a wall mid-move, so every segment of my route is checked with `checkCollision`. I also used safety margins that start generous (30 mm) and shrink (15 mm, then 4 mm) only if no route is found. The grasp range and release height also shaped the design, with the gripper pointing straight down and the module released only a few millimeters above the platform.
+
+3. **Fault & Uncertainty Recovery**
+After every `closeGripper()` I check the result code and call `inspectGripper()` to confirm the gripper is actually holding EM-01. If the grasp fails (for example `GRIPPER_SLIP_FAULT`), the controller opens the gripper, lifts back to a hover point, re-reads the module position, and retries, up to six attempts. For sensor uncertainty I use the reported position as given and never add my own offset, so I don't add bias on top of the ±10 mm noise. Re-reading the pose on each attempt keeps the grasp inside the 32 mm capture zone. After a successful grasp I measure the offset between the gripper tip and the module and correct for it when placing.
+
+4. **Custom Scenario & Verification**
+My custom scenario is `candidate/experiments/my_custom_obstacle.json`. It has a taller (0.55 m) barrier shifted forward to x = 0.50, plus a second 0.30 m block near Station B, and the controller passed it with zero collisions. A layout that could still break it is one where obstacles nearly wall off Station A or B, or where a tall obstacle sits over a hover point. The planner's search grid is bounded in x, y, and height, so a very wide, tall wall could leave no route. I verified determinism myself by running baseline twice and comparing the metrics line, which was identical (simTime 8.4056 s, pathLen 2.0793 m, cmds 8).
